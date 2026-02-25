@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSS 图文卡片预览工具</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <style>
+        /* ===== Reset & Shell ===== */
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html,
+        body {
+            height: 100%;
+            overflow: hidden;
+            background: #0a0a0c;
+            color: #e4e4e7;
+            font-family: 'Inter', -apple-system, sans-serif;
+        }
+
+        .app {
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* ===== Editor Panel ===== */
+        .editor {
+            width: 440px;
+            background: #141416;
+            border-right: 1px solid #27272a;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            transition: width .3s ease, opacity .3s ease;
+            overflow: hidden;
+        }
+
+        .editor.closed {
+            width: 0;
+            border: none;
+            opacity: 0;
+        }
+
+        .editor-head {
+            height: 52px;
+            background: #1c1c1f;
+            border-bottom: 1px solid #27272a;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            flex-shrink: 0;
+        }
+
+        .editor-head h2 {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            color: #71717a;
+        }
+
+        .editor textarea {
+            flex: 1;
+            background: #141416;
+            color: #d4d4d8;
+            border: none;
+            padding: 20px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            resize: none;
+            outline: none;
+            line-height: 1.75;
+            tab-size: 2;
+        }
+
+        .editor textarea::placeholder {
+            color: #52525b;
+        }
+
+        /* ===== Preview Panel ===== */
+        .preview {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #0a0a0c;
+        }
+
+        /* ===== Toolbar ===== */
+        .toolbar {
+            height: 56px;
+            background: #141416;
+            border-bottom: 1px solid #27272a;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            flex-shrink: 0;
+            gap: 12px;
+        }
+
+        .toolbar-left,
+        .toolbar-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .tool-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 0 12px;
+            border-right: 1px solid #27272a;
+            height: 32px;
+        }
+
+        .tool-group:last-child {
+            border: none;
+        }
+
+        .tool-group label {
+            font-size: 12px;
+            color: #a1a1aa;
+            white-space: nowrap;
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .tool-group input[type=color] {
+            background: #27272a;
+            border: 1px solid #3f3f46;
+            border-radius: 6px;
+            width: 28px;
+            height: 28px;
+            padding: 2px;
+            cursor: pointer;
+        }
+
+        .tool-group input[type=checkbox] {
+            accent-color: #f97316;
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+        }
+
+        /* ===== Buttons ===== */
+        .btn {
+            padding: 8px 20px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all .15s;
+            white-space: nowrap;
+        }
+
+        .btn-export {
+            background: linear-gradient(135deg, #f97316, #ea580c);
+            color: #fff;
+            box-shadow: 0 2px 12px rgba(249, 115, 22, .3);
+        }
+
+        .btn-export:hover {
+            background: linear-gradient(135deg, #fb923c, #f97316);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 16px rgba(249, 115, 22, .4);
+        }
+
+        .btn-export:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-ghost {
+            background: transparent;
+            color: #a1a1aa;
+            border: 1px solid #3f3f46;
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        .btn-ghost:hover {
+            background: #27272a;
+            color: #e4e4e7;
+        }
+
+        .btn-ghost.active {
+            background: #27272a;
+            color: #f97316;
+            border-color: #f97316;
+        }
+
+        /* ===== Pagination ===== */
+        .page-nav {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 0 12px;
+            border-right: 1px solid #27272a;
+            height: 32px;
+        }
+
+        .page-nav .page-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            background: #27272a;
+            border: 1px solid #3f3f46;
+            color: #a1a1aa;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all .15s;
+        }
+
+        .page-nav .page-btn:hover {
+            background: #3f3f46;
+            color: #fff;
+        }
+
+        .page-nav .page-btn:disabled {
+            opacity: .3;
+            cursor: not-allowed;
+        }
+
+        .page-nav .page-info {
+            font-size: 12px;
+            color: #a1a1aa;
+            min-width: 60px;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ===== Stage ===== */
+        .stage {
+            flex: 1;
+            overflow: auto;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 48px 40px;
+            background-color: #e7e5e0;
+            background-image: radial-gradient(rgba(0, 0, 0, .07) 1px, transparent 1px);
+            background-size: 20px 20px;
+            transition: background-color .3s;
+        }
+
+        .preview-wrap {
+            max-width: 800px;
+            background: #fff;
+            box-shadow: 0 20px 60px -15px rgba(0, 0, 0, .25);
+            border-radius: 12px;
+            overflow: hidden;
+            transition: all .3s;
+        }
+
+        iframe {
+            width: 100%;
+            border: none;
+            display: block;
+            background: #fff;
+        }
+
+        /* ===== Float Toggle ===== */
+        .float-toggle {
+            position: fixed;
+            left: 16px;
+            top: 72px;
+            z-index: 200;
+            width: 40px;
+            height: 40px;
+            background: #1c1c1f;
+            border: 1px solid #3f3f46;
+            color: #a1a1aa;
+            border-radius: 8px;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all .15s;
+        }
+
+        .float-toggle:hover {
+            background: #27272a;
+            color: #fff;
+        }
+
+        /* ===== Toast ===== */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(80px);
+            background: #1c1c1f;
+            color: #e4e4e7;
+            border: 1px solid #3f3f46;
+            padding: 12px 24px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            z-index: 999;
+            opacity: 0;
+            transition: all .3s ease;
+            pointer-events: none;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* ===== Responsive ===== */
+        @media (max-width: 900px) {
+            .editor {
+                width: 100%;
+                position: fixed;
+                left: 0;
+                top: 0;
+                z-index: 100;
+                height: 50vh;
+                border-right: none;
+                border-bottom: 1px solid #27272a;
+            }
+
+            .preview {
+                margin-top: 50vh;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app">
+        <!-- Float Toggle -->
+        <button class="float-toggle" id="floatToggle" onclick="toggleEditor()" title="显示编辑器">✏️</button>
+
+        <!-- Editor Panel -->
+        <div class="editor" id="editorPanel">
+            <div class="editor-head">
+                <h2>HTML 源码编辑器</h2>
+                <div style="display:flex;gap:6px">
+                    <button class="btn-ghost" onclick="render()" title="Ctrl+Enter">刷新 ↻</button>
+                    <button class="btn-ghost" onclick="toggleEditor()">收起 ◀</button>
+                </div>
+            </div>
+            <textarea id="htmlInput" spellcheck="false"
+                placeholder="在这里粘贴 AI 生成的 HTML+CSS 卡片代码...&#10;&#10;多页卡片用 <!-- PAGE BREAK --> 分隔"></textarea>
+        </div>
+
+        <!-- Preview Panel -->
+        <div class="preview">
+            <div class="toolbar">
+                <div class="toolbar-left">
+                    <!-- Pagination (hidden when single page) -->
+                    <div class="page-nav" id="pageNav" style="display:none">
+                        <button class="page-btn" id="prevBtn" onclick="goPage(-1)" title="上一页">◀</button>
+                        <span class="page-info" id="pageInfo">1 / 1</span>
+                        <button class="page-btn" id="nextBtn" onclick="goPage(1)" title="下一页">▶</button>
+                    </div>
+                    <div class="tool-group">
+                        <label>
+                            <input type="checkbox" id="paddingCheck" checked>
+                            留白+投影
+                        </label>
+                    </div>
+                    <div class="tool-group">
+                        <label>
+                            <input type="color" id="bgColor" value="#e7e5e0">
+                            背景色
+                        </label>
+                    </div>
+                </div>
+                <div class="toolbar-right">
+                    <button class="btn btn-ghost" id="exportAllBtn" onclick="exportAll()" style="display:none">
+                        📦 导出全部
+                    </button>
+                    <button class="btn btn-export" id="exportBtn" onclick="exportCurrent()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="7 10 12 15 17 10" />
+                            <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                        导出当前页
+                    </button>
+                </div>
+            </div>
+
+            <div class="stage" id="stage">
+                <div class="preview-wrap" id="previewWrap">
+                    <iframe id="previewFrame" sandbox="allow-scripts allow-same-origin"></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // ===== Elements =====
+        const htmlInput = document.getElementById('htmlInput');
+        const previewFrame = document.getElementById('previewFrame');
+        const stage = document.getElementById('stage');
+        const bgColorInput = document.getElementById('bgColor');
+        const paddingCheck = document.getElementById('paddingCheck');
+        const editorPanel = document.getElementById('editorPanel');
+        const floatToggle = document.getElementById('floatToggle');
+        const exportBtn = document.getElementById('exportBtn');
+        const exportAllBtn = document.getElementById('exportAllBtn');
+        const pageNav = document.getElementById('pageNav');
+        const pageInfo = document.getElementById('pageInfo');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const toastEl = document.getElementById('toast');
+
+        // ===== State =====
+        let pages = [];
+        let currentPage = 0;
+
+        // ===== Default Code =====
+        const defaultCode = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@900&family=Oswald:wght@400;700&family=Noto+Sans+SC:wght@400;500&display=swap');
+
+    body { margin: 0; padding: 0; background: transparent; }
+
+    .card {
+        max-width: 640px; margin: 0 auto; background: #e5e0d8;
+        border-radius: 16px; overflow: hidden; position: relative;
+        box-shadow: 0 20px 40px -10px rgba(60,48,32,0.15);
+    }
+
+    /* 纸张噪点 */
+    .card::before {
+        content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+    }
+
+    .inner { position: relative; z-index: 2; }
+
+    /* Header */
+    .header { padding: 48px 40px 32px; border-bottom: 3px solid #2c241b; }
+    .header h1 {
+        font-family: 'Noto Serif SC', serif; font-weight: 900;
+        font-size: 3.2rem; line-height: 1.15; color: #2c241b; margin: 0;
+    }
+    .header .sub { font-family: 'Oswald', sans-serif; font-size: 14px; color: #c17c4a; margin-top: 8px; letter-spacing: 2px; text-transform: uppercase; }
+
+    /* Summary */
+    .summary {
+        margin: 32px 40px; padding: 20px 24px;
+        background: #ece8e1; border-left: 4px solid #c17c4a;
+        border-radius: 0 8px 8px 0;
+        font-family: 'Noto Sans SC', sans-serif; font-size: 15px; color: #2c241b; line-height: 1.8;
+    }
+
+    /* Grid */
+    .grid {
+        display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px;
+        padding: 0 40px 32px;
+    }
+    .grid-item {
+        background: #fff; border-radius: 12px; padding: 24px;
+    }
+    .grid-item .icon { font-size: 28px; margin-bottom: 12px; }
+    .grid-item h3 { font-family: 'Noto Serif SC', serif; font-weight: 900; font-size: 16px; color: #2c241b; margin: 0 0 8px; }
+    .grid-item p { font-family: 'Noto Sans SC', sans-serif; font-size: 13px; color: #5a4e3f; line-height: 1.6; margin: 0; }
+
+    /* Footer */
+    .footer {
+        background: #2c241b; padding: 36px 40px;
+        display: flex; justify-content: space-between; align-items: center;
+    }
+    .footer .stat { text-align: center; }
+    .footer .stat .num { font-family: 'Oswald', sans-serif; font-size: 2.5rem; font-weight: 700; color: #fff; }
+    .footer .stat .label { font-family: 'Noto Sans SC', sans-serif; font-size: 12px; color: #c17c4a; margin-top: 4px; }
+
+    /* Animations */
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    .header { animation: fadeUp .6s ease forwards; }
+    .summary { animation: fadeUp .6s .15s ease both; }
+    .grid-item:nth-child(1) { animation: fadeUp .5s .25s ease both; }
+    .grid-item:nth-child(2) { animation: fadeUp .5s .35s ease both; }
+    .grid-item:nth-child(3) { animation: fadeUp .5s .45s ease both; }
+    .grid-item:nth-child(4) { animation: fadeUp .5s .55s ease both; }
+    .footer { animation: fadeUp .6s .65s ease both; }
+</style>
+</head>
+<body>
+<div class="card">
+    <div class="inner">
+        <div class="header">
+            <h1>CSS 图文<br>卡片工具</h1>
+            <div class="sub">Editorial Card Generator</div>
+        </div>
+        <div class="summary">
+            将 Markdown 文案转为精美 CSS 样式化 HTML 卡片，支持多种视觉风格，一键导出高清 PNG，适用于小红书等社交平台发布。
+        </div>
+        <div class="grid">
+            <div class="grid-item">
+                <div class="icon">🎨</div>
+                <h3>多种风格</h3>
+                <p>社论风、极简风、科技风等多种视觉风格可选。</p>
+            </div>
+            <div class="grid-item">
+                <div class="icon">📱</div>
+                <h3>小红书优化</h3>
+                <p>竖屏比例、大标题、高对比度，专为社交平台设计。</p>
+            </div>
+            <div class="grid-item">
+                <div class="icon">📄</div>
+                <h3>多页轮播</h3>
+                <p>一篇文案自动拆分为多张卡片，批量导出轮播图。</p>
+            </div>
+            <div class="grid-item">
+                <div class="icon">🖼️</div>
+                <h3>高清导出</h3>
+                <p>2x 分辨率 PNG 输出，保留所有 CSS 样式和质感。</p>
+            </div>
+        </div>
+        <div class="footer">
+            <div class="stat"><div class="num">2x</div><div class="label">高清分辨率</div></div>
+            <div class="stat"><div class="num">∞</div><div class="label">视觉风格</div></div>
+            <div class="stat"><div class="num">10+</div><div class="label">页面轮播</div></div>
+        </div>
+    </div>
+</div>
+</body>
+</html>`;
+
+        // ===== Init =====
+        window.addEventListener('DOMContentLoaded', () => {
+            htmlInput.value = defaultCode;
+            render();
+            updateStage();
+        });
+
+        // ===== Parse Pages =====
+        function parsePages(code) {
+            const separator = /<!--\s*PAGE\s*BREAK\s*-->/gi;
+            return code.split(separator).map(p => p.trim()).filter(p => p.length > 0);
+        }
+
+        // ===== Render =====
+        function render() {
+            pages = parsePages(htmlInput.value);
+            if (pages.length === 0) {
+                pages = [htmlInput.value];
+            }
+
+            // Clamp current page
+            if (currentPage >= pages.length) currentPage = pages.length - 1;
+            if (currentPage < 0) currentPage = 0;
+
+            // Update pagination UI
+            if (pages.length > 1) {
+                pageNav.style.display = 'flex';
+                exportAllBtn.style.display = 'flex';
+                exportBtn.textContent = '';
+                exportBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> 导出当前页`;
+            } else {
+                pageNav.style.display = 'none';
+                exportAllBtn.style.display = 'none';
+                exportBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> 导出高清图片`;
+            }
+            updatePageInfo();
+
+            // Render current page in iframe
+            previewFrame.srcdoc = pages[currentPage];
+            previewFrame.onload = () => {
+                setTimeout(() => {
+                    try {
+                        const doc = previewFrame.contentDocument;
+                        const h = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight);
+                        previewFrame.style.height = h + 'px';
+                    } catch (e) { }
+                }, 500);
+            };
+        }
+
+        // ===== Pagination =====
+        function updatePageInfo() {
+            pageInfo.textContent = `${currentPage + 1} / ${pages.length}`;
+            prevBtn.disabled = currentPage === 0;
+            nextBtn.disabled = currentPage === pages.length - 1;
+        }
+
+        function goPage(delta) {
+            currentPage += delta;
+            if (currentPage < 0) currentPage = 0;
+            if (currentPage >= pages.length) currentPage = pages.length - 1;
+            render();
+        }
+
+        // ===== Stage Background =====
+        bgColorInput.addEventListener('input', updateStage);
+        function updateStage() {
+            stage.style.backgroundColor = bgColorInput.value;
+        }
+
+        // ===== Editor Toggle =====
+        function toggleEditor() {
+            editorPanel.classList.toggle('closed');
+            floatToggle.style.display = editorPanel.classList.contains('closed') ? 'flex' : 'none';
+        }
+
+        // ===== Debounced Auto-Render =====
+        let renderTimer;
+        htmlInput.addEventListener('input', () => {
+            clearTimeout(renderTimer);
+            renderTimer = setTimeout(render, 600);
+        });
+
+        // ===== Toast =====
+        let toastTimer;
+        function showToast(msg) {
+            toastEl.textContent = msg;
+            toastEl.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
+        }
+
+        // ===== Export Engine =====
+        async function captureIframe(pageHtml, filename) {
+            // Create a hidden iframe for capturing
+            const captureFrame = document.createElement('iframe');
+            captureFrame.style.cssText = 'position:fixed;left:-9999px;top:0;border:none;background:#fff;';
+            captureFrame.sandbox = 'allow-scripts allow-same-origin';
+            document.body.appendChild(captureFrame);
+
+            return new Promise((resolve, reject) => {
+                captureFrame.srcdoc = pageHtml;
+                captureFrame.onload = async () => {
+                    try {
+                        const doc = captureFrame.contentDocument || captureFrame.contentWindow.document;
+
+                        // Wait for fonts
+                        if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
+                        await new Promise(r => setTimeout(r, 800));
+
+                        const body = doc.body;
+                        const html = doc.documentElement;
+                        const realHeight = Math.max(body.scrollHeight, body.offsetHeight, html.scrollHeight, html.offsetHeight);
+                        const realWidth = Math.max(body.scrollWidth, html.scrollWidth, 640);
+
+                        captureFrame.style.width = realWidth + 'px';
+                        captureFrame.style.height = (realHeight + 40) + 'px';
+                        body.style.overflow = 'visible';
+
+                        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+                        // Inject html2canvas
+                        if (!captureFrame.contentWindow.html2canvas) {
+                            const script = doc.createElement('script');
+                            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+                            doc.head.appendChild(script);
+                            await new Promise(r => script.onload = r);
+                        }
+
+                        const canvas = await captureFrame.contentWindow.html2canvas(doc.documentElement, {
+                            scale: 2,
+                            useCORS: true,
+                            allowTaint: true,
+                            backgroundColor: null,
+                            logging: false,
+                            scrollX: 0, scrollY: 0,
+                            width: realWidth,
+                            height: realHeight,
+                            windowWidth: realWidth,
+                            windowHeight: realHeight,
+                            foreignObjectRendering: true,
+                            onclone: (cloned) => {
+                                cloned.body.style.minHeight = realHeight + 'px';
+                                cloned.documentElement.style.height = realHeight + 'px';
+                            }
+                        });
+
+                        // Add padding + shadow if enabled
+                        let finalCanvas = canvas;
+                        if (paddingCheck.checked) {
+                            const pad = 100;
+                            finalCanvas = document.createElement('canvas');
+                            finalCanvas.width = canvas.width + pad * 2;
+                            finalCanvas.height = canvas.height + pad * 2;
+                            const ctx = finalCanvas.getContext('2d');
+                            ctx.fillStyle = bgColorInput.value;
+                            ctx.fillRect(0, 0, finalCanvas.width, finalCanvas.height);
+                            ctx.shadowColor = 'rgba(0,0,0,0.2)';
+                            ctx.shadowBlur = 60;
+                            ctx.shadowOffsetX = 0;
+                            ctx.shadowOffsetY = 30;
+                            ctx.drawImage(canvas, pad, pad);
+                        }
+
+                        // Download
+                        const a = document.createElement('a');
+                        a.download = filename;
+                        a.href = finalCanvas.toDataURL('image/png');
+                        a.click();
+
+                        resolve();
+                    } catch (e) {
+                        reject(e);
+                    } finally {
+                        document.body.removeChild(captureFrame);
+                    }
+                };
+            });
+        }
+
+        async function exportCurrent() {
+            exportBtn.disabled = true;
+            const oldHTML = exportBtn.innerHTML;
+            exportBtn.innerHTML = '⏳ 渲染中...';
+
+            try {
+                const html = pages[currentPage] || htmlInput.value;
+                const suffix = pages.length > 1 ? `-p${currentPage + 1}` : '';
+                await captureIframe(html, `card${suffix}-${Date.now()}.png`);
+                showToast(`✅ 第 ${currentPage + 1} 页已导出`);
+            } catch (e) {
+                console.error(e);
+                alert('导出失败：' + e.message);
+            } finally {
+                exportBtn.innerHTML = oldHTML;
+                exportBtn.disabled = false;
+            }
+        }
+
+        async function exportAll() {
+            if (pages.length <= 1) return exportCurrent();
+
+            exportAllBtn.disabled = true;
+            exportBtn.disabled = true;
+            const oldHTML = exportAllBtn.innerHTML;
+            exportAllBtn.innerHTML = '⏳ 批量导出中...';
+
+            try {
+                const ts = Date.now();
+                for (let i = 0; i < pages.length; i++) {
+                    exportAllBtn.innerHTML = `⏳ ${i + 1}/${pages.length}...`;
+                    await captureIframe(pages[i], `card-p${i + 1}-${ts}.png`);
+                    // Small delay between downloads
+                    await new Promise(r => setTimeout(r, 500));
+                }
+                showToast(`✅ 全部 ${pages.length} 页已导出`);
+            } catch (e) {
+                console.error(e);
+                alert('批量导出失败：' + e.message);
+            } finally {
+                exportAllBtn.innerHTML = oldHTML;
+                exportAllBtn.disabled = false;
+                exportBtn.disabled = false;
+            }
+        }
+
+        // ===== Keyboard Shortcuts =====
+        document.addEventListener('keydown', e => {
+            // Ctrl+Enter: refresh preview
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                render();
+            }
+            // Ctrl+S: export current
+            if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                e.preventDefault();
+                exportCurrent();
+            }
+            // Ctrl+E: toggle editor
+            if ((e.ctrlKey || e.metaKey) && e.key === 'e') {
+                e.preventDefault();
+                toggleEditor();
+            }
+            // Arrow keys for pagination when not in editor
+            if (pages.length > 1 && document.activeElement !== htmlInput) {
+                if (e.key === 'ArrowLeft') goPage(-1);
+                if (e.key === 'ArrowRight') goPage(1);
+            }
+        });
+    </script>
+</body>
+
+</html>
